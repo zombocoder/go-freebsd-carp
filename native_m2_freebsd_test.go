@@ -184,7 +184,7 @@ func waitStates(t *testing.T, what string, want map[*node]map[int]State) {
 			}
 		}
 		if ok {
-			t.Logf("%s: %s", what, got)
+			t.Logf("%s %s: %s", time.Now().UTC().Format("15:04:05.000"), what, got)
 			return
 		}
 		if time.Now().After(deadline) {
@@ -307,7 +307,7 @@ func TestNativePair(t *testing.T) {
 	a.run("ifconfig", a.ifc, "up")
 	waitStates(t, "A link up", steady)
 
-	if diag {
+	if diag || os.Getenv("CARP_PAIR_WATCH_DUMP") == "1" {
 		watch.Process.Signal(syscall.SIGQUIT) // goroutine dump on stderr
 	} else {
 		watch.Process.Signal(syscall.SIGTERM)
@@ -316,7 +316,7 @@ func TestNativePair(t *testing.T) {
 	<-collected
 	devd, b10master := 0, 0
 	for _, e := range events {
-		t.Logf("B event %s vhid %d %v->%v trigger %s %s%s", e.Kind, e.Key.VHID, e.Old, e.New, e.Trigger, e.Reason, e.Error)
+		t.Logf("B event %s %s vhid %d %v->%v trigger %s %s%s", e.At.Format("15:04:05.000"), e.Kind, e.Key.VHID, e.Old, e.New, e.Trigger, e.Reason, e.Error)
 		if e.Trigger == "devd" {
 			devd++
 		}

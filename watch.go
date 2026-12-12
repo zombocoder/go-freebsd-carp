@@ -134,6 +134,9 @@ func (c *Client) Watch(ctx context.Context, opts WatchOptions) (*Watcher, error)
 	return w, nil
 }
 
+// readTimeout bounds one read of the groups during a watch.
+func readTimeout(poll time.Duration) time.Duration { return max(5*time.Second, 2*poll) }
+
 func (c *Client) watchLoop(ctx context.Context, w *Watcher, opts WatchOptions, prev []Status, triggers <-chan string) {
 	send := func(e Event) bool {
 		e.At = c.now()
@@ -158,7 +161,11 @@ func (c *Client) watchLoop(ctx context.Context, w *Watcher, opts WatchOptions, p
 		case <-tick.C:
 		case trigger = <-triggers:
 		}
-		cur, err := c.List(ctx)
+		// A read that does not finish becomes an error (and a snapshot
+		// once reading works), never a silent stall.
+		rctx, rcancel := context.WithTimeout(ctx, readTimeout(opts.PollInterval))
+		cur, err := c.List(rctx)
+		rcancel()
 		if err != nil {
 			if ctx.Err() != nil {
 				return

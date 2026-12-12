@@ -97,7 +97,10 @@ jobs:
             # devd path on a test host. Diagnostics for later:
             service devd onestatus || true
             sysctl hw.bus.devctl_queue 2>/dev/null || true
-            CARP_EXPECT_DEVD=0 sh scripts/vnet-test.sh /tmp/evidence
+            rc=0
+            CARP_EXPECT_DEVD=0 CARP_PAIR_WATCH_DUMP=1 sh scripts/vnet-test.sh /tmp/evidence > /tmp/live.log 2>&1 || rc=$?
+            grep -E "^(--- |PASS|FAIL|ok|vnet-test)|_test.go:|carpctl:" /tmp/live.log
+            if [ $rc != 0 ]; then grep -E "^goroutine|go-freebsd-carp" /tmp/live.log; exit $rc; fi
             # Diagnostic (does not fail the job): a devd-connected watch.
             CARP_EXPECT_DEVD=0 CARP_PAIR_DEVD_DIAG=1 sh scripts/vnet-test.sh 2>&1 | grep -E "B event|B saw|goroutine|carp\.|netlink\.|^\s+/|devd" | head -150 || true
             cat /tmp/evidence/live.json /tmp/evidence/pair.json
