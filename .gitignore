@@ -1,0 +1,6 @@
+*.test
+coverage.out
+/examples/*/main
+/carpctl
+/cmd/carpctl/carpctl
+/carp.test
