@@ -2,7 +2,7 @@
 
 | Release | Netlink carp family | Notes | Verified |
 |---|---|---|---|
-| 14.5 | `carp` (attributes 1–9) | CARP only | CI live test in a VNET jail, 14.5-RELEASE amd64 ([evidence](../tests/results/14.5/amd64/live.json)) |
+| 14.5 | `carp` (attributes 1–9) | CARP only | CI live and pair tests in VNET jails, 14.5-RELEASE amd64 ([node](../tests/results/14.5/amd64/live.json), [pair](../tests/results/14.5/amd64/pair.json); events by polling) |
 | 15.1 | `carp` (attributes 1–12) | adds `VERSION`, VRRPv3 fields | live and pair tests on 15.1-RELEASE-p8 amd64 ([node](../tests/results/15.1/amd64/live.json), [pair](../tests/results/15.1/amd64/pair.json)), CI |
 
 Earlier releases lack the carp netlink family and are not supported; there
