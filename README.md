@@ -32,7 +32,7 @@ netlink(4) interface. Pure Go, no cgo, no ifconfig(8).
   `EnterMaintenance` hands the master role to a peer the application has
   confirmed ready.
 
-> **Status:** milestones 1 and 2 of the [plan](FEATURES.md) are done.
+> **Status:** v0.1.0; milestones 1 and 2 of the [plan](FEATURES.md) are done.
 > VRRPv3 groups (FreeBSD 15) are reported, not configured.
 
 ## Requirements

@@ -6,6 +6,10 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-12
+
+First release. Supports FreeBSD 14.5 and 15.1 (carp(4) over netlink).
+
 ### Added
 
 - Netlink transport in pure Go (`internal/netlink`): bounded message and
@@ -31,3 +35,6 @@ project follows [Semantic Versioning](https://semver.org/).
   confirmed ready, and reports groups still MASTER.
 - `carpctl settings`, `stats`, `demotion`, `watch`, `maintenance`.
 - Two-node live tests in VNET jails joined by an epair.
+
+[Unreleased]: https://github.com/zombocoder/go-freebsd-carp/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/zombocoder/go-freebsd-carp/releases/tag/v0.1.0
