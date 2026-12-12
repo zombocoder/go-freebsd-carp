@@ -249,8 +249,7 @@ func TestNativePair(t *testing.T) {
 	// Watch on B for the whole test.
 	expectDevd := os.Getenv("CARP_EXPECT_DEVD") == "1"
 	wargs := []string{b.carpctl, "watch", "--json", "--poll", "250ms"}
-	diag := os.Getenv("CARP_PAIR_DEVD_DIAG") == "1"
-	if !expectDevd && !diag {
+	if !expectDevd {
 		wargs = append(wargs, "--no-devd") // test the poll fallback alone
 	}
 	watch := b.cmd(wargs...)
@@ -281,6 +280,7 @@ func TestNativePair(t *testing.T) {
 		t.Errorf("maintenance: %+v", res)
 	}
 	waitStates(t, "A in maintenance", map[*node]map[int]State{&a: {10: StateBackup, 20: StateBackup}, &b: {10: StateMaster, 20: StateMaster}})
+	time.Sleep(1500 * time.Millisecond) // hold the phase longer than a poll
 	if d := a.demotion(); d != MaxDemotion {
 		t.Errorf("A demotion %d", d)
 	}
@@ -304,10 +304,11 @@ func TestNativePair(t *testing.T) {
 	// returns.
 	a.run("ifconfig", a.ifc, "down")
 	waitStates(t, "A link down", map[*node]map[int]State{&b: {10: StateMaster, 20: StateMaster}})
+	time.Sleep(1500 * time.Millisecond)
 	a.run("ifconfig", a.ifc, "up")
 	waitStates(t, "A link up", steady)
 
-	if diag || os.Getenv("CARP_PAIR_WATCH_DUMP") == "1" {
+	if os.Getenv("CARP_PAIR_WATCH_DUMP") == "1" {
 		watch.Process.Signal(syscall.SIGQUIT) // goroutine dump on stderr
 	} else {
 		watch.Process.Signal(syscall.SIGTERM)
@@ -324,13 +325,9 @@ func TestNativePair(t *testing.T) {
 			b10master++
 		}
 	}
-	// With devd every transition triggers a read; polling alone may
-	// coalesce a short MASTER period (documented), so then one suffices.
-	wantMaster := 1
-	if expectDevd {
-		wantMaster = 2
-	}
-	if len(events) == 0 || events[0].Kind != EventSnapshot || b10master < wantMaster || (expectDevd && devd == 0) {
+	// Each MASTER phase on B lasts longer than a poll, so both are seen
+	// with devd or polling alone.
+	if len(events) == 0 || events[0].Kind != EventSnapshot || b10master < 2 || (expectDevd && devd == 0) {
 		t.Errorf("events: %d (devd-triggered %d, B vhid 10 to MASTER %d)", len(events), devd, b10master)
 	}
 	t.Logf("B saw %d events, %d triggered by devd", len(events), devd)

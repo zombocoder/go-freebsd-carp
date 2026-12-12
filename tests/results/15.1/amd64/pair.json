@@ -7,7 +7,7 @@
     "vhid 10 MASTER -> BACKUP (devd)"
   ],
   "b_stats": {
-    "input_ipv4": 8,
+    "input_ipv4": 9,
     "input_ipv6": 0,
     "bad_interface": 0,
     "bad_ttl": 0,
@@ -18,12 +18,12 @@
     "bad_auth": 0,
     "bad_vhid": 0,
     "bad_addresses": 0,
-    "output_ipv4": 20,
+    "output_ipv4": 24,
     "output_ipv6": 0,
     "output_no_memory": 0,
     "state_updates": 0,
     "preemptions": 0,
-    "observed_at": "2026-12-12T20:48:47.04926971Z"
+    "observed_at": "2026-12-12T21:11:29.512114262Z"
   },
   "checked": [
     "two VNET jails joined by an epair, vhid 10 preferring A and 20 preferring B, preempt on",

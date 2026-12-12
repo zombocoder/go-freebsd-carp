@@ -28,9 +28,13 @@ doas make test-live                       # FreeBSD as root: a disposable VNET j
 ```
 
 `test-live` loads carp(4) if needed (and unloads it again), creates a VNET
-jail with one end of a new epair(4), runs the live tests inside it,
-compares every value with ifconfig(8), and removes the jail and the epair.
-It configures nothing outside the jail. Use test machines only.
+jail with one end of a new epair(4) and runs the single-node tests inside
+it (every value compared with ifconfig(8)), then two VNET jails joined by
+another epair for the pair tests (failover, maintenance, events), and
+removes the jails and the epairs.
+It configures nothing outside the jails. Use test machines only. Where
+devd(8) runs, events must be devd-triggered (`CARP_EXPECT_DEVD=1`, the
+default then); CI VMs test the poll fallback (`CARP_EXPECT_DEVD=0`).
 
 ## Pull requests
 
