@@ -1,0 +1,36 @@
+{
+  "checked": [
+    "create, update (advbase, advskew, unicast peer), idempotent re-apply",
+    "key comparison by privileged read-back; change only when allowed",
+    "plain address not taken over",
+    "single node reaches MASTER",
+    "group made by ifconfig(8) matches",
+    "address removal; last-address removal destroys the group",
+    "every value compared with ifconfig(8)"
+  ],
+  "family_version": 2,
+  "groups_after": [
+    {
+      "key": {
+        "interface_index": 3,
+        "vhid": 43
+      },
+      "interface": "epair0a",
+      "protocol": "carp",
+      "state": "BACKUP",
+      "advbase": 1,
+      "advskew": 9,
+      "peer4": "224.0.0.18",
+      "peer6": "ff02::12",
+      "secret": "set",
+      "addresses": [
+        "192.0.2.43/32"
+      ],
+      "observed_at": "2026-12-12T20:37:48.132888502Z"
+    }
+  ],
+  "interface_type": "epair (IFT_ETHER)",
+  "machine": "amd64",
+  "osreldate": "1405000",
+  "release": "14.5-RELEASE"
+}

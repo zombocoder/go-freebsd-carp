@@ -21,6 +21,6 @@ the milestone.
 - **M1 (done):** netlink transport (`internal/netlink`), carp and address
   codecs (`internal/abi`), probe, list/get, ensure/remove with read-back
   and compensation, secret handling, `carpctl`, live tests in VNET jails
-  compared with ifconfig(8) on 15.1 (14.5 in CI).
+  compared with ifconfig(8) on 14.5 and 15.1.
 - **M2:** events (devd and poll), statistics, demotion, maintenance
   helper, two-node tests in VNET jails.
