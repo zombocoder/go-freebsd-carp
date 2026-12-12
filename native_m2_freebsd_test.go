@@ -249,7 +249,8 @@ func TestNativePair(t *testing.T) {
 	// Watch on B for the whole test.
 	expectDevd := os.Getenv("CARP_EXPECT_DEVD") == "1"
 	wargs := []string{b.carpctl, "watch", "--json", "--poll", "250ms"}
-	if !expectDevd {
+	diag := os.Getenv("CARP_PAIR_DEVD_DIAG") == "1"
+	if !expectDevd && !diag {
 		wargs = append(wargs, "--no-devd") // test the poll fallback alone
 	}
 	watch := b.cmd(wargs...)
@@ -306,7 +307,11 @@ func TestNativePair(t *testing.T) {
 	a.run("ifconfig", a.ifc, "up")
 	waitStates(t, "A link up", steady)
 
-	watch.Process.Signal(syscall.SIGTERM)
+	if diag {
+		watch.Process.Signal(syscall.SIGQUIT) // goroutine dump on stderr
+	} else {
+		watch.Process.Signal(syscall.SIGTERM)
+	}
 	watch.Wait()
 	<-collected
 	devd, b10master := 0, 0
