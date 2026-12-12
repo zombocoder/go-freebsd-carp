@@ -247,7 +247,8 @@ func TestNativePair(t *testing.T) {
 	b.run(b.carpctl, "configure", "--file", conf(b, 20, 0, "10.77.0.20/24"), "--secret-file", secret, "--apply")
 
 	// Watch on B for the whole test.
-	watch := b.cmd(b.carpctl, "watch", "--json", "--poll", "1s")
+	expectDevd := os.Getenv("CARP_EXPECT_DEVD") == "1"
+	watch := b.cmd(b.carpctl, "watch", "--json", "--poll", "250ms")
 	wout, _ := watch.StdoutPipe()
 	if err := watch.Start(); err != nil {
 		t.Fatal(err)
@@ -312,7 +313,13 @@ func TestNativePair(t *testing.T) {
 			b10master++
 		}
 	}
-	if len(events) == 0 || events[0].Kind != EventSnapshot || b10master < 2 || (os.Getenv("CARP_EXPECT_DEVD") == "1" && devd == 0) {
+	// With devd every transition triggers a read; polling alone may
+	// coalesce a short MASTER period (documented), so then one suffices.
+	wantMaster := 1
+	if expectDevd {
+		wantMaster = 2
+	}
+	if len(events) == 0 || events[0].Kind != EventSnapshot || b10master < wantMaster || (expectDevd && devd == 0) {
 		t.Errorf("events: %d (devd-triggered %d, B vhid 10 to MASTER %d)", len(events), devd, b10master)
 	}
 	t.Logf("B saw %d events, %d triggered by devd", len(events), devd)
