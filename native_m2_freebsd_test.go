@@ -248,8 +248,13 @@ func TestNativePair(t *testing.T) {
 
 	// Watch on B for the whole test.
 	expectDevd := os.Getenv("CARP_EXPECT_DEVD") == "1"
-	watch := b.cmd(b.carpctl, "watch", "--json", "--poll", "250ms")
+	wargs := []string{b.carpctl, "watch", "--json", "--poll", "250ms"}
+	if !expectDevd {
+		wargs = append(wargs, "--no-devd") // test the poll fallback alone
+	}
+	watch := b.cmd(wargs...)
 	wout, _ := watch.StdoutPipe()
+	watch.Stderr = os.Stderr
 	if err := watch.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -306,6 +311,7 @@ func TestNativePair(t *testing.T) {
 	<-collected
 	devd, b10master := 0, 0
 	for _, e := range events {
+		t.Logf("B event %s vhid %d %v->%v trigger %s %s%s", e.Kind, e.Key.VHID, e.Old, e.New, e.Trigger, e.Reason, e.Error)
 		if e.Trigger == "devd" {
 			devd++
 		}
