@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"sync"
 	"syscall"
 
 	"github.com/zombocoder/go-freebsd-carp/internal/abi"
@@ -18,6 +19,7 @@ import (
 // address that exists on the interface, and the key is reported only to
 // privileged callers.
 type fakeKernel struct {
+	mu          sync.Mutex
 	ifs         []iface
 	unsupported map[uint32]bool // EOPNOTSUPP interface types
 	grp         map[uint32][]abi.Group
@@ -65,6 +67,8 @@ func (k *fakeKernel) fail(op string) (error, bool) {
 }
 
 func (k *fakeKernel) family(ctx context.Context) (uint32, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if !k.loaded {
 		return 0, netlink.ErrNoFamily
 	}
@@ -72,6 +76,8 @@ func (k *fakeKernel) family(ctx context.Context) (uint32, error) {
 }
 
 func (k *fakeKernel) groups(ctx context.Context, idx uint32) ([]abi.Group, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if !k.loaded {
 		return nil, netlink.ErrNoFamily
 	}
@@ -93,6 +99,8 @@ func (k *fakeKernel) groups(ctx context.Context, idx uint32) ([]abi.Group, error
 }
 
 func (k *fakeKernel) set(ctx context.Context, r abi.SetRequest) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if !k.privileged {
 		return &netlink.Error{Errno: syscall.EPERM}
 	}
@@ -131,6 +139,8 @@ func (k *fakeKernel) set(ctx context.Context, r abi.SetRequest) error {
 }
 
 func (k *fakeKernel) addresses(ctx context.Context) ([]abi.Address, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if err, _ := k.fail("addresses"); err != nil {
 		return nil, err
 	}
@@ -138,6 +148,8 @@ func (k *fakeKernel) addresses(ctx context.Context) ([]abi.Address, error) {
 }
 
 func (k *fakeKernel) addAddress(ctx context.Context, a abi.Address) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if !k.privileged {
 		return &netlink.Error{Errno: syscall.EPERM}
 	}
@@ -155,6 +167,8 @@ func (k *fakeKernel) addAddress(ctx context.Context, a abi.Address) error {
 }
 
 func (k *fakeKernel) delAddress(ctx context.Context, a abi.Address) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if !k.privileged {
 		return &netlink.Error{Errno: syscall.EPERM}
 	}
@@ -174,8 +188,23 @@ func (k *fakeKernel) delAddress(ctx context.Context, a abi.Address) error {
 	return err
 }
 
-func (k *fakeKernel) interfaces() ([]iface, error) { return slices.Clone(k.ifs), nil }
-func (k *fakeKernel) close() error                 { return nil }
+func (k *fakeKernel) interfaces() ([]iface, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return slices.Clone(k.ifs), nil
+}
+
+// setState changes a group's state, as an advertisement would.
+func (k *fakeKernel) setState(idx, vhid uint32, state uint32) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for i := range k.grp[idx] {
+		if k.grp[idx][i].VHID == vhid {
+			k.grp[idx][i].State = state
+		}
+	}
+}
+func (k *fakeKernel) close() error { return nil }
 
 func pfx(s string) netip.Prefix { return netip.MustParsePrefix(s) }
 

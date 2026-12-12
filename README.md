@@ -26,9 +26,14 @@ netlink(4) interface. Pure Go, no cgo, no ifconfig(8).
   result says per step what was applied, rolled back, or must be fixed by
   hand.
 
-> **Status:** milestone 1 of the [plan](FEATURES.md) is done. Events,
-> statistics and demotion follow in milestone 2. VRRPv3 groups (FreeBSD
-> 15) are reported, not configured.
+- **Events and maintenance.** `Watch` reports state changes (devd
+  notifications trigger reads, with a bounded poll as fallback);
+  `Demote` adds owned demotion that is taken back exactly;
+  `EnterMaintenance` hands the master role to a peer the application has
+  confirmed ready.
+
+> **Status:** milestones 1 and 2 of the [plan](FEATURES.md) are done.
+> VRRPv3 groups (FreeBSD 15) are reported, not configured.
 
 ## Requirements
 
@@ -97,6 +102,40 @@ _, err = c.Remove(ctx, res.Key, carp.RemoveOptions{
 })
 ```
 
+### Events, demotion and maintenance
+
+```go
+w, err := c.Watch(ctx, carp.WatchOptions{})
+if err != nil {
+	log.Fatal(err)
+}
+for e := range w.Events() {
+	switch e.Kind {
+	case carp.EventSnapshot: // first, and after any gap
+		fmt.Println("groups:", len(e.Groups), e.Reason)
+	case carp.EventState:
+		fmt.Println(e.Interface, e.Key.VHID, e.Old, "->", e.New)
+	}
+}
+
+// Prefer the peer while a local health check fails.
+h, err := c.Demote(ctx, 50, "health check")
+// ...
+err = h.Release(ctx) // takes back exactly 50; other contributions stay
+
+// Planned maintenance: the application confirms the peer first.
+m, res, err := c.EnterMaintenance(ctx, carp.MaintenanceOptions{
+	Groups:    []carp.GroupKey{key},
+	PeerReady: checkPeer, // required
+})
+// ... maintenance ...
+err = m.Exit(ctx)
+```
+
+Demotion is per VNET and applies to every group in it. A handover needs
+`net.inet.carp.preempt=1` on the peer; taking the role back after `Exit`
+needs it on this node.
+
 ## Command-line tool
 
 ```sh
@@ -106,6 +145,9 @@ carpctl status vlan10 10
 carpctl configure --file vhid10.json --secret-file vhid10.key           # shows the plan
 carpctl configure --file vhid10.json --secret-file vhid10.key --apply   # makes it so
 carpctl remove vlan10 10 --address 192.0.2.1/24 --apply
+carpctl settings | stats | demotion
+carpctl watch [--json]
+carpctl maintenance --group vlan10:10 --peer-confirmed   # until interrupted
 ```
 
 `vhid10.json` holds a `Config` (`interface`, `vhid`, `advbase`, `advskew`,

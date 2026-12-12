@@ -1,0 +1,36 @@
+{
+  "b_state_events": [
+    "vhid 20 BACKUP -> MASTER (devd)",
+    "vhid 10 BACKUP -> MASTER (devd)",
+    "vhid 10 MASTER -> BACKUP (devd)",
+    "vhid 10 BACKUP -> MASTER (devd)",
+    "vhid 10 MASTER -> BACKUP (devd)"
+  ],
+  "b_stats": {
+    "input_ipv4": 8,
+    "input_ipv6": 0,
+    "bad_interface": 0,
+    "bad_ttl": 0,
+    "short_header": 0,
+    "bad_checksum": 0,
+    "bad_version": 0,
+    "bad_length": 0,
+    "bad_auth": 0,
+    "bad_vhid": 0,
+    "bad_addresses": 0,
+    "output_ipv4": 20,
+    "output_ipv6": 0,
+    "output_no_memory": 0,
+    "state_updates": 0,
+    "preemptions": 0,
+    "observed_at": "2026-12-12T20:48:47.04926971Z"
+  },
+  "checked": [
+    "two VNET jails joined by an epair, vhid 10 preferring A and 20 preferring B, preempt on",
+    "maintenance on A (demotion 240): B takes vhid 10; release: A takes it back",
+    "maintenance with peer preemption off: not relinquished, reported",
+    "link down on A: B takes over; link up: A takes vhid 10 back",
+    "events on B from carpctl watch (devd-triggered reads, poll fallback)"
+  ],
+  "release": "15.1-RELEASE-p8"
+}

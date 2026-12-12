@@ -5,6 +5,13 @@
 //	carpctl status IFACE VHID [--json]
 //	carpctl configure --file group.json [--secret-file F | --secret-stdin] [--allow-secret-change] [--apply] [--json]
 //	carpctl remove IFACE VHID --address PREFIX... [--remove-group] [--apply] [--json]
+//	carpctl settings|stats|demotion [--json]
+//	carpctl watch [--poll 2s] [--no-devd] [--json]
+//	carpctl maintenance --group IFACE:VHID... --peer-confirmed [--delta N] [--wait 30s] [--json]
+//
+// maintenance demotes this node until it is interrupted (SIGINT or
+// SIGTERM), then releases the demotion. If carpctl is killed outright the
+// demotion stays, which keeps this node out of the master role.
 //
 // Changes are planned and shown unless --apply is given. Secrets are read
 // from a file (mode 0600) or standard input, never from the command line.
@@ -22,6 +29,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	carp "github.com/zombocoder/go-freebsd-carp"
@@ -33,10 +41,13 @@ const usage = `usage:
   carpctl status IFACE VHID [--json]
   carpctl configure --file group.json [--secret-file F | --secret-stdin] [--allow-secret-change] [--apply] [--json]
   carpctl remove IFACE VHID --address PREFIX [--address PREFIX]... [--remove-group] [--apply] [--json]
+  carpctl settings|stats|demotion [--json]
+  carpctl watch [--poll 2s] [--no-devd] [--json]
+  carpctl maintenance --group IFACE:VHID [--group ...] --peer-confirmed [--delta N] [--wait 30s] [--json]
 `
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	os.Exit(run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
@@ -64,8 +75,11 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	asJSON := fs.Bool("json", false, "print JSON")
 	timeout := fs.Duration("timeout", 10*time.Second, "time limit")
 	var file, secretFile *string
-	var secretStdin, allowSecret, apply, removeGroup *bool
+	var secretStdin, allowSecret, apply, removeGroup, noDevd, peerConfirmed *bool
+	var poll, wait *time.Duration
+	var delta *int
 	var addrs prefixes
+	var groups []string
 	switch cmd {
 	case "configure":
 		file = fs.String("file", "", "group configuration (JSON)")
@@ -77,7 +91,15 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		fs.Var(&addrs, "address", "address to remove (repeat)")
 		removeGroup = fs.Bool("remove-group", false, "permit removing the last addresses, which destroys the group")
 		apply = fs.Bool("apply", false, "make the changes (default: show the plan)")
-	case "probe", "list", "status":
+	case "watch":
+		poll = fs.Duration("poll", 2*time.Second, "poll interval (a bound when devd notifications are missed)")
+		noDevd = fs.Bool("no-devd", false, "poll only")
+	case "maintenance":
+		fs.Func("group", "IFACE:VHID that must leave MASTER (repeat)", func(v string) error { groups = append(groups, v); return nil })
+		peerConfirmed = fs.Bool("peer-confirmed", false, "confirm that the peer is ready to take over")
+		delta = fs.Int("delta", carp.MaxDemotion, "demotion to add")
+		wait = fs.Duration("wait", 30*time.Second, "how long to wait for the groups to leave MASTER")
+	case "probe", "list", "status", "settings", "stats", "demotion":
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -97,8 +119,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		pos, args = append(pos, args[0]), args[1:]
 	}
-	ctx, cancel := context.WithTimeout(ctx, *timeout)
-	defer cancel()
+	// watch and maintenance run until interrupted.
+	opCtx := ctx
+	if cmd != "watch" && cmd != "maintenance" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, *timeout)
+		defer cancel()
+	}
 
 	c, err := carp.New()
 	if err != nil {
@@ -170,6 +197,116 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		}
 		res, err := c.Remove(ctx, key, carp.RemoveOptions{Addresses: addrs, RemoveGroup: *removeGroup, DryRun: !*apply})
 		return result(stdout, stderr, *asJSON, res, err)
+	case "settings":
+		st, err := c.Settings(ctx)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return out(st, func() {
+			fmt.Fprintf(stdout, "allow %v\npreempt %v\nlog %d\ndscp %d\ndemotion %d\nsenderr_demotion_factor %d\nifdown_demotion_factor %d\n",
+				st.Allow, st.Preempt, st.Log, st.DSCP, st.Demotion, st.SendErrorDemotionFactor, st.InterfaceDownDemotionFactor)
+		})
+	case "stats":
+		st, err := c.Stats(ctx)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return out(st, func() {
+			b, _ := json.Marshal(st)
+			var m map[string]any
+			json.Unmarshal(b, &m)
+			for _, k := range []string{"input_ipv4", "input_ipv6", "output_ipv4", "output_ipv6", "state_updates", "preemptions",
+				"bad_interface", "bad_ttl", "short_header", "bad_checksum", "bad_version", "bad_length", "bad_auth", "bad_vhid",
+				"bad_addresses", "output_no_memory"} {
+				fmt.Fprintf(stdout, "%-17s %v\n", k, m[k])
+			}
+			for i, u := range st.Unknown {
+				fmt.Fprintf(stdout, "unknown[%d]        %d\n", i, u)
+			}
+		})
+	case "demotion":
+		st, err := c.Demotion(ctx)
+		if err != nil {
+			return fail(stderr, err)
+		}
+		return out(st, func() { fmt.Fprintf(stdout, "demotion %d\n", st.Total) })
+	case "watch":
+		w, err := c.Watch(opCtx, carp.WatchOptions{PollInterval: *poll, NoDevd: *noDevd})
+		if err != nil {
+			return fail(stderr, err)
+		}
+		enc := json.NewEncoder(stdout)
+		for e := range w.Events() {
+			if *asJSON {
+				enc.Encode(e)
+				continue
+			}
+			ts := e.At.Format(time.RFC3339Nano)
+			switch e.Kind {
+			case carp.EventSnapshot:
+				fmt.Fprintf(stdout, "%s snapshot (%s) %d groups %s\n", ts, e.Trigger, len(e.Groups), e.Reason)
+				for _, s := range e.Groups {
+					printStatus(stdout, s)
+				}
+			case carp.EventState:
+				fmt.Fprintf(stdout, "%s %s vhid %d %s -> %s (%s)\n", ts, e.Interface, e.Key.VHID, e.Old, e.New, e.Trigger)
+			case carp.EventAdded:
+				fmt.Fprintf(stdout, "%s %s vhid %d added %s (%s)\n", ts, e.Interface, e.Key.VHID, e.New, e.Trigger)
+			case carp.EventRemoved:
+				fmt.Fprintf(stdout, "%s %s vhid %d removed (%s)\n", ts, e.Interface, e.Key.VHID, e.Trigger)
+			case carp.EventError:
+				fmt.Fprintf(stdout, "%s error: %s\n", ts, e.Error)
+			}
+		}
+		return 0
+	case "maintenance":
+		if len(pos) != 0 || len(groups) == 0 {
+			return badUsage(stderr)
+		}
+		if !*peerConfirmed {
+			fmt.Fprintln(stderr, "carpctl: maintenance hands the master role to the peer; confirm it is ready with --peer-confirmed")
+			return 2
+		}
+		var keys []carp.GroupKey
+		for _, g := range groups {
+			name, v, ok := strings.Cut(g, ":")
+			vhid, err := strconv.ParseUint(v, 10, 8)
+			if !ok || err != nil || vhid == 0 {
+				fmt.Fprintf(stderr, "carpctl: --group %q: want IFACE:VHID\n", g)
+				return 2
+			}
+			k, err := c.KeyOf(name, uint8(vhid))
+			if err != nil {
+				return fail(stderr, err)
+			}
+			keys = append(keys, k)
+		}
+		m, res, err := c.EnterMaintenance(opCtx, carp.MaintenanceOptions{
+			Groups: keys, Delta: *delta, Wait: *wait,
+			PeerReady: func(context.Context) error { return nil }, // confirmed by --peer-confirmed
+		})
+		out(res, func() {
+			fmt.Fprintf(stdout, "demoted by %d; relinquished %d groups, still MASTER %d\n", res.Delta, len(res.Relinquished), len(res.StillMaster))
+		})
+		if m == nil {
+			return fail(stderr, err)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, "carpctl:", err)
+		}
+		if !*asJSON {
+			fmt.Fprintln(stdout, "in maintenance; interrupt to release the demotion")
+		}
+		<-opCtx.Done()
+		rctx, rcancel := context.WithTimeout(context.Background(), *timeout)
+		defer rcancel()
+		if err := m.Exit(rctx); err != nil {
+			return fail(stderr, err)
+		}
+		if !*asJSON {
+			fmt.Fprintln(stdout, "demotion released")
+		}
+		return 0
 	case "configure":
 		if len(pos) != 0 || *file == "" {
 			return badUsage(stderr)

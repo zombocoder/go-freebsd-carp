@@ -274,7 +274,7 @@ func TestNativeABI(t *testing.T) {
 			t.Errorf("attribute %d: %d bytes, want %d", at, sizes[at], n)
 		}
 	}
-	if osrel := sysctl(t, "kern.osreldate"); osrel >= "1500000" && sizes[10] != 1 {
+	if osrel := sysctlValue(t, "kern.osreldate"); osrel >= "1500000" && sizes[10] != 1 {
 		t.Errorf("15.x: version attribute %d bytes", sizes[10])
 	}
 	// The family and the unknown-interface errors.
@@ -287,7 +287,7 @@ func TestNativeABI(t *testing.T) {
 	}
 }
 
-func sysctl(t *testing.T, name string) string {
+func sysctlValue(t *testing.T, name string) string {
 	out, err := exec.Command("sysctl", "-n", name).Output()
 	if err != nil {
 		t.Fatal(err)
@@ -304,9 +304,9 @@ func writeEvidence(t *testing.T, c *Client, ifc string) {
 	caps, _ := c.Available(ctx)
 	list, _ := c.List(ctx)
 	ev := map[string]any{
-		"release":        sysctl(t, "kern.osrelease"),
-		"osreldate":      sysctl(t, "kern.osreldate"),
-		"machine":        sysctl(t, "hw.machine"),
+		"release":        sysctlValue(t, "kern.osrelease"),
+		"osreldate":      sysctlValue(t, "kern.osreldate"),
+		"machine":        sysctlValue(t, "hw.machine"),
 		"family_version": caps.FamilyVersion,
 		"interface_type": "epair (IFT_ETHER)",
 		"checked": []string{

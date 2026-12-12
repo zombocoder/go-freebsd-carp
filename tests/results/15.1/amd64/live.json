@@ -26,7 +26,7 @@
       "addresses": [
         "192.0.2.43/32"
       ],
-      "observed_at": "2026-12-12T20:20:04.092178238Z"
+      "observed_at": "2026-12-12T20:48:32.886407748Z"
     }
   ],
   "interface_type": "epair (IFT_ETHER)",

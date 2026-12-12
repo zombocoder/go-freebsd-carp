@@ -92,5 +92,5 @@ jobs:
             go build ./...
             make test-unit
             go run ./cmd/carpctl probe || true
-            sh scripts/vnet-test.sh /tmp/live.json
-            cat /tmp/live.json
+            sh scripts/vnet-test.sh /tmp/evidence
+            cat /tmp/evidence/live.json /tmp/evidence/pair.json

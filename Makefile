@@ -67,7 +67,7 @@ lint: fmt-check vet ## fmt-check + vet (+ staticcheck when installed)
 
 ##@ Remote FreeBSD host
 
-test-live: ## Live tests in a disposable VNET jail with an epair (root, test hosts only)
+test-live: ## Live tests in disposable VNET jails with epairs (root, test hosts only)
 	sh scripts/vnet-test.sh $(EVIDENCE)
 
 remote: ## Copy the tree to TEST_HOST and run `make T` there

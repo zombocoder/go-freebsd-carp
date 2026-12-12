@@ -3,7 +3,7 @@
 | Release | Netlink carp family | Notes | Verified |
 |---|---|---|---|
 | 14.5 | `carp` (attributes 1–9) | CARP only | CI live test in a VNET jail, 14.5-RELEASE amd64 ([evidence](../tests/results/14.5/amd64/live.json)) |
-| 15.1 | `carp` (attributes 1–12) | adds `VERSION`, VRRPv3 fields | live test on 15.1-RELEASE-p8 amd64 ([evidence](../tests/results/15.1/amd64/live.json)), CI |
+| 15.1 | `carp` (attributes 1–12) | adds `VERSION`, VRRPv3 fields | live and pair tests on 15.1-RELEASE-p8 amd64 ([node](../tests/results/15.1/amd64/live.json), [pair](../tests/results/15.1/amd64/pair.json)), CI |
 
 Earlier releases lack the carp netlink family and are not supported; there
 is no ioctl fallback.
@@ -14,3 +14,6 @@ is no ioctl fallback.
   interval; `Ensure` refuses to change them.
 - Scope: the calling process's VNET. In a VNET jail only the jail's
   groups are visible.
+- Events need devd(8) for prompt delivery; without it they arrive within
+  the poll interval. In a VNET jail devd's socket must be reachable (for
+  example a jail whose root shares the host's `/var/run`).

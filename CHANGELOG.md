@@ -21,3 +21,13 @@ project follows [Semantic Versioning](https://semver.org/).
   default).
 - Live tests in a disposable VNET jail (`scripts/vnet-test.sh`), compared
   with ifconfig(8).
+- `Watch`: group events from reads triggered by devd(8) CARP
+  notifications and a bounded poll; a snapshot after every gap.
+- `Settings` and `Stats` (per VNET; counters after the known ones are
+  kept in `Unknown`).
+- `Demote` / `DemotionHandle`: owned contributions to
+  net.inet.carp.demotion, taken back exactly; no reset.
+- `EnterMaintenance`: hands the master role to a peer the application has
+  confirmed ready, and reports groups still MASTER.
+- `carpctl settings`, `stats`, `demotion`, `watch`, `maintenance`.
+- Two-node live tests in VNET jails joined by an epair.

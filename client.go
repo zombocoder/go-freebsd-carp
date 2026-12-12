@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/netip"
 	"slices"
 	"sort"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/zombocoder/go-freebsd-carp/internal/abi"
 	"github.com/zombocoder/go-freebsd-carp/internal/netlink"
+	"github.com/zombocoder/go-freebsd-sysctl"
 )
 
 // Client reads and changes CARP groups on the local system (its VNET).
@@ -19,9 +21,16 @@ import (
 // serialized, but other processes may change the system at any time.
 type Client struct {
 	b    backend
+	sys  *sysctl.Client
 	mu   sync.Mutex // serializes changes
 	once sync.Once
 	now  func() time.Time
+
+	demoMu  sync.Mutex
+	handles map[*DemotionHandle]struct{}
+
+	// dialDevd connects to devd(8)'s event socket (replaced in tests).
+	dialDevd func(ctx context.Context, path string) (io.ReadCloser, error)
 
 	closeMu sync.RWMutex
 	closed  bool
@@ -34,12 +43,22 @@ func New() (*Client, error) {
 	if err != nil {
 		return nil, opErr("open", "", err)
 	}
-	return newWithBackend(b), nil
+	s, err := sysctl.New()
+	if err != nil {
+		b.close()
+		return nil, opErr("open", "sysctl", err)
+	}
+	c := newWithBackend(b)
+	c.sys = s
+	return c, nil
 }
 
-func newWithBackend(b backend) *Client { return &Client{b: b, now: time.Now} }
+func newWithBackend(b backend) *Client {
+	return &Client{b: b, now: time.Now, handles: map[*DemotionHandle]struct{}{}, dialDevd: dialDevd}
+}
 
-// Close releases the sockets; it is safe to call more than once.
+// Close releases the sockets; it is safe to call more than once. It does
+// not release demotion handles: their contributions stay in the kernel.
 func (c *Client) Close() error {
 	var err error
 	c.once.Do(func() {
@@ -47,6 +66,9 @@ func (c *Client) Close() error {
 		c.closed = true
 		c.closeMu.Unlock()
 		err = c.b.close()
+		if c.sys != nil {
+			err = errors.Join(err, c.sys.Close())
+		}
 	})
 	return err
 }
