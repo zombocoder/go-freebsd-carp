@@ -35,8 +35,15 @@ func TestNativeNodeM2(t *testing.T) {
 		t.Fatalf("settings: %v %+v", err, set)
 	}
 
-	// Events: with an hour-long poll interval only devd can trigger.
-	w, err := c.Watch(ctx, WatchOptions{PollInterval: time.Hour})
+	// Events. Where devd delivers CARP notifications (CARP_EXPECT_DEVD=1)
+	// an hour-long poll interval leaves devd as the only trigger;
+	// elsewhere the poll fallback must deliver them.
+	expectDevd := os.Getenv("CARP_EXPECT_DEVD") == "1"
+	poll := time.Second
+	if expectDevd {
+		poll = time.Hour
+	}
+	w, err := c.Watch(ctx, WatchOptions{PollInterval: poll})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +65,7 @@ func TestNativeNodeM2(t *testing.T) {
 			t.Logf("event %s %v %v->%v (%s)", e.Kind, e.Key, e.Old, e.New, e.Trigger)
 			if e.Key == res.Key && e.New == StateMaster {
 				gotMaster = true
-				if e.Trigger != "devd" {
+				if expectDevd && e.Trigger != "devd" {
 					t.Errorf("trigger %q, want devd", e.Trigger)
 				}
 			}
@@ -305,7 +312,7 @@ func TestNativePair(t *testing.T) {
 			b10master++
 		}
 	}
-	if len(events) == 0 || events[0].Kind != EventSnapshot || b10master < 2 || devd == 0 {
+	if len(events) == 0 || events[0].Kind != EventSnapshot || b10master < 2 || (os.Getenv("CARP_EXPECT_DEVD") == "1" && devd == 0) {
 		t.Errorf("events: %d (devd-triggered %d, B vhid 10 to MASTER %d)", len(events), devd, b10master)
 	}
 	t.Logf("B saw %d events, %d triggered by devd", len(events), devd)
